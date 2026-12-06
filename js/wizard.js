@@ -373,6 +373,7 @@ const ACT = {
       W = freshWizard(C.defaults); rowsCache = null; save(); draw();
     }
   },
+  'restart-now': () => { W = freshWizard(C.defaults); rowsCache = null; save(); draw(); window.scrollTo({ top: 0 }); },
   date: b => { W.hasDate = b.dataset.v === '1'; if (W.hasDate && !W.date) W.date = new Date().toISOString().slice(0, 10); draw(); },
   tpl: b => { W.tplId = b.dataset.v; draw(); },
   'new-tpl': () => { sessionStorage.setItem('khp-cert-return', 'create'); C.go('#/templates/new'); },
@@ -526,7 +527,9 @@ async function persistJob() {
 async function doExport() {
   if (busy || !canNext(8)[0]) return;
   busy = true; refreshNext();
-  const box = $('#exp'), bar = $('#expBar'), txt = $('#expTxt');
+  const box = $('#exp');
+  box.innerHTML = '<div class="progress"><div id="expBar"></div></div><span id="expTxt" class="hint" style="margin:0"></span>';
+  const bar = $('#expBar'), txt = $('#expTxt');
   box.classList.remove('hidden');
   try {
     const { rows } = getRows();
@@ -539,9 +542,18 @@ async function doExport() {
       bar.style.width = Math.round(p * 100) + '%';
       txt.textContent = `กำลังสร้าง ${Math.round(p * rows.length)} / ${rows.length} ใบ`;
     });
-    txt.textContent = n > 1 ? `เสร็จแล้ว ได้ ${n} ไฟล์รวมอยู่ในไฟล์ ZIP` : 'เสร็จแล้ว ดาวน์โหลดไฟล์เรียบร้อย';
-    try { await persistJob(); } catch (e) { toast('ดาวน์โหลดแล้ว แต่บันทึกงานไม่สำเร็จ: ' + e.message, 6000); }
-    toast('ดาวน์โหลดเรียบร้อย และบันทึกงานไว้แล้ว');
+    txt.textContent = n > 1 ? `ได้ ${n} ไฟล์ รวมอยู่ในไฟล์ ZIP` : 'ดาวน์โหลดไฟล์เรียบร้อย';
+    let saved = true;
+    try { await persistJob(); } catch (e) { saved = false; toast('ดาวน์โหลดแล้ว แต่บันทึกงานไม่สำเร็จ: ' + e.message, 6000); }
+    box.innerHTML = `<div class="memo" style="flex-direction:column;align-items:stretch;gap:12px;padding:18px">
+      <b style="font-size:18px">✓ สร้างเกียรติบัตรเสร็จแล้ว</b>
+      <span>${esc(txt.textContent)}${saved ? ' · บันทึกงานไว้แล้ว' : ''}${W.publish ? ' · นักเรียนค้นหาได้แล้ว' : ''}</span>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        <a href="index.html" class="btn btn-p">🏠 กลับหน้าหลัก</a>
+        <button class="btn" data-act="restart-now">สร้างงานใหม่</button>
+        <a href="#/jobs" class="btn">ดูงานที่บันทึกไว้</a>
+        <button class="btn" data-act="export">ดาวน์โหลดอีกครั้ง</button>
+      </div></div>`;
   } catch (e) {
     console.error(e);
     txt.textContent = 'สร้างไฟล์ไม่สำเร็จ: ' + e.message;
