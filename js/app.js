@@ -20,6 +20,7 @@ function shell() {
   <header class="top"><div class="top-in">
     <div class="brand"><div class="brand-ic">${ICON.medal}</div><div><div class="brand-t">ระบบสร้างเกียรติบัตร</div><div class="brand-s" id="schoolName"></div></div></div>
     <nav class="nav" aria-label="เมนูหลัก">
+      <a href="index.html">🏠 หน้าหลัก</a>
       <a href="#/create" data-r="create">สร้างเกียรติบัตร</a>
       <a href="#/templates" data-r="templates">ตั้งค่าแม่แบบ</a>
       <a href="#/jobs" data-r="jobs">งานที่บันทึกไว้</a>
