@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ค้นหาเกียรติบัตร</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="vendor/jspdf.umd.min.js"></script>
+</head>
+<body>
+<div style="background:#1E3A8A;color:#fff;padding:22px 20px 26px">
+  <div style="max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;align-items:center;gap:10px;opacity:.95">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="6"/><path d="M8.5 14 7 22l5-3 5 3-1.5-8"/></svg>
+      <span>ระบบเกียรติบัตร</span></div>
+    <h1 style="margin:0;font-size:26px">ค้นหาเกียรติบัตรของฉัน</h1>
+    <form id="sf" style="display:flex;gap:8px" role="search">
+      <label for="q" class="hidden">ชื่อหรือนามสกุล</label>
+      <input id="q" class="inp" placeholder="พิมพ์ชื่อหรือนามสกุล" autocomplete="off" style="flex:1;min-height:50px;font-size:18px;border:0">
+      <button class="btn" style="min-height:50px;border:0">ค้นหา</button>
+    </form>
+  </div>
+</div>
+<main style="max-width:640px">
+  <div id="results" class="stack"><p class="hint" style="margin:0">แสดงเฉพาะงานที่คุณครูเปิดให้ค้นหา</p></div>
+</main>
+<script type="module" src="js/search.js"></script>
+</body>
+</html>
