@@ -61,7 +61,7 @@ function pinScreen(setup, msg = '') {
       <p class="hint" style="margin:0">ใส่ครั้งเดียว เครื่องนี้จะจำไว้จนกว่าจะกด "ล็อก"</p>`}
     <div id="pinMsg">${msg ? `<div class="err">${esc(msg)}</div>` : ''}</div>
     <button class="btn btn-p" style="min-height:52px">${setup ? 'ตั้ง PIN และเข้าใช้งาน' : 'เข้าใช้งาน'}</button>
-    <a href="search.html" class="hint">นักเรียนค้นหาเกียรติบัตร คลิกที่นี่</a>
+    <a href="index.html" class="hint">← กลับหน้าแรก</a>
   </form></div>`;
   $('#p1').focus();
   $('#pinForm').onsubmit = async e => {
