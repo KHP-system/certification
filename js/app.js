@@ -54,10 +54,10 @@ function pinScreen(setup, msg = '') {
     <div class="brand" style="justify-content:center"><div class="brand-ic">${ICON.medal}</div><div class="brand-t">ระบบสร้างเกียรติบัตร</div></div>
     ${setup ? `<h1 style="margin:0;font-size:22px">ตั้ง PIN ผู้ดูแล</h1>
       <p class="hint" style="margin:0">ตั้งครั้งเดียว ครูที่จะสร้างเกียรติบัตรต้องใส่ PIN นี้ · ใช้อย่างน้อย 6 ตัว</p>
-      <label class="lbl" for="p1" style="text-align:left;margin:0">PIN</label><input id="p1" class="inp pin-inp" type="password" inputmode="numeric" autocomplete="new-password" required>
-      <label class="lbl" for="p2" style="text-align:left;margin:0">พิมพ์ PIN อีกครั้ง</label><input id="p2" class="inp pin-inp" type="password" inputmode="numeric" autocomplete="new-password" required>`
+      <label class="lbl" for="p1" style="text-align:left;margin:0">PIN</label><input id="p1" class="inp pin-inp" type="password" autocomplete="new-password" required>
+      <label class="lbl" for="p2" style="text-align:left;margin:0">พิมพ์ PIN อีกครั้ง</label><input id="p2" class="inp pin-inp" type="password" autocomplete="new-password" required>`
     : `<h1 style="margin:0;font-size:22px">ใส่ PIN เพื่อเข้าใช้งาน</h1>
-      <label class="lbl hidden" for="p1">PIN</label><input id="p1" class="inp pin-inp" type="password" inputmode="numeric" autocomplete="current-password" required aria-label="PIN">
+      <label class="lbl hidden" for="p1">PIN</label><input id="p1" class="inp pin-inp" type="password" autocomplete="current-password" required aria-label="PIN">
       <p class="hint" style="margin:0">ใส่ครั้งเดียว เครื่องนี้จะจำไว้จนกว่าจะกด "ล็อก"</p>`}
     <div id="pinMsg">${msg ? `<div class="err">${esc(msg)}</div>` : ''}</div>
     <button class="btn btn-p" style="min-height:52px">${setup ? 'ตั้ง PIN และเข้าใช้งาน' : 'เข้าใช้งาน'}</button>
