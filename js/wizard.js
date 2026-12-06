@@ -46,6 +46,7 @@ export function loadJobIntoWizard(job, step, asCopy) {
   W = { ...base };
   for (const k of Object.keys(base)) if (k in job) W[k] = job[k];
   W.jobId = asCopy ? null : job.id;
+  W.done = false; askResume = false;
   if (asCopy) { W.event = (job.event || '') + ' (สำเนา)'; W.publish = false; }
   W.step = step; W.maxStep = asCopy ? 1 : 8; W.fromDefaults = false; W.sheets = null; W.pvIndex = 0; W.longPreview = false;
   if (!W.split) W.split = 'all';
@@ -85,10 +86,14 @@ function canNext(step) {
 }
 
 /* ---------- วาดหน้าจอ ---------- */
+let askResume = false;
 export async function viewCreate(ctx) {
   C = ctx;
-  if (!W) { try { W = JSON.parse(sessionStorage.getItem(KEY)); } catch (e) {} }
-  if (!W) W = freshWizard(ctx.defaults);
+  if (!W) {
+    try { W = JSON.parse(sessionStorage.getItem(KEY)); } catch (e) {}
+    if (W && !W.done && (W.step > 1 || W.event)) askResume = true;
+  }
+  if (!W || W.done) { W = freshWizard(ctx.defaults); askResume = false; save(); }
   rowsCache = null;
   draw();
 }
@@ -97,7 +102,10 @@ function draw() {
   const step = W.step;
   const steps = [s1, s2, s3, s4, s5, s6, s7, s8];
   const aside = step !== 2;
-  C.view.innerHTML = `${progressHTML(STEPS, step, W.maxStep, 'wstep')}
+  const resume = askResume ? `<div class="warn" style="align-items:center;flex-wrap:wrap;justify-content:space-between">
+    <div><b>มีงานที่ทำค้างไว้:</b> ${esc(W.event || 'ยังไม่ได้ตั้งชื่องาน')} (ถึงขั้นที่ ${W.step})</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-s" data-act="resume">ทำต่อ</button><button class="btn btn-s btn-p" data-act="restart-now">เริ่มงานใหม่</button></div></div>` : '';
+  C.view.innerHTML = `${resume}${progressHTML(STEPS, step, W.maxStep, 'wstep')}
   <div class="wz">
     <section class="card wz-main" aria-live="polite">${steps[step - 1]()}${foot()}</section>
     ${aside ? `<aside class="card wz-aside" aria-label="ตัวอย่างเกียรติบัตร">
@@ -373,7 +381,8 @@ const ACT = {
       W = freshWizard(C.defaults); rowsCache = null; save(); draw();
     }
   },
-  'restart-now': () => { W = freshWizard(C.defaults); rowsCache = null; save(); draw(); window.scrollTo({ top: 0 }); },
+  'restart-now': () => { W = freshWizard(C.defaults); rowsCache = null; askResume = false; save(); draw(); window.scrollTo({ top: 0 }); },
+  resume: () => { askResume = false; draw(); },
   date: b => { W.hasDate = b.dataset.v === '1'; if (W.hasDate && !W.date) W.date = new Date().toISOString().slice(0, 10); draw(); },
   tpl: b => { W.tplId = b.dataset.v; draw(); },
   'new-tpl': () => { sessionStorage.setItem('khp-cert-return', 'create'); C.go('#/templates/new'); },
@@ -447,7 +456,7 @@ function bind() {
     if (!b || b.disabled) return;
     if (b.tagName === 'A') e.preventDefault();
     const fn = ACT[b.dataset.act];
-    if (fn) { fn(b, e); save(); }
+    if (fn) { if (b.dataset.act !== 'restart-now') askResume = false; fn(b, e); save(); }
   };
   v.onkeydown = e => { if (e.key === 'Enter' && e.target.id === 'drop') $('#listFile').click(); };
   v.oninput = e => {
@@ -544,6 +553,7 @@ async function doExport() {
     });
     txt.textContent = n > 1 ? `ได้ ${n} ไฟล์ รวมอยู่ในไฟล์ ZIP` : 'ดาวน์โหลดไฟล์เรียบร้อย';
     let saved = true;
+    W.done = true;
     try { await persistJob(); } catch (e) { saved = false; toast('ดาวน์โหลดแล้ว แต่บันทึกงานไม่สำเร็จ: ' + e.message, 6000); }
     box.innerHTML = `<div class="memo" style="flex-direction:column;align-items:stretch;gap:12px;padding:18px">
       <b style="font-size:18px">✓ สร้างเกียรติบัตรเสร็จแล้ว</b>
