@@ -59,6 +59,26 @@ export function formatThaiDate(iso, useThai) {
   const s = `${d} ${MONTHS[m - 1]} พ.ศ. ${y + 543}`;
   return useThai ? thaiDigits(s) : s;
 }
+// ช่วงวันที่: เดือนเดียวกัน → 1 – 5 ธันวาคม พ.ศ. 2569 · ต่างเดือน → 28 พฤศจิกายน – 2 ธันวาคม พ.ศ. 2569
+// ต่างปี → 30 ธันวาคม พ.ศ. 2569 – 2 มกราคม พ.ศ. 2570
+export function formatThaiDateRange(a, b, useThai) {
+  if (!a) return '';
+  if (!b || b === a) return formatThaiDate(a, useThai);
+  if (b < a) [a, b] = [b, a];
+  const [y1, m1, d1] = a.split('-').map(Number), [y2, m2, d2] = b.split('-').map(Number);
+  let s;
+  if (y1 === y2 && m1 === m2) s = `${d1} – ${d2} ${MONTHS[m2 - 1]} พ.ศ. ${y2 + 543}`;
+  else if (y1 === y2) s = `${d1} ${MONTHS[m1 - 1]} – ${d2} ${MONTHS[m2 - 1]} พ.ศ. ${y2 + 543}`;
+  else s = `${d1} ${MONTHS[m1 - 1]} พ.ศ. ${y1 + 543} – ${d2} ${MONTHS[m2 - 1]} พ.ศ. ${y2 + 543}`;
+  return useThai ? thaiDigits(s) : s;
+}
+export function dateText(job) {
+  if (!job.hasDate || !job.date) return '';
+  const th = job.numFmt !== 'arabic';
+  if (job.dateMode === 'range' && job.dateEnd && job.dateEnd !== job.date)
+    return 'ระหว่างวันที่ ' + formatThaiDateRange(job.date, job.dateEnd, th);
+  return 'ให้ไว้ ณ วันที่ ' + formatThaiDate(job.date, th);
+}
 
 const ALIAS = {
   'รางวัล': '__award', 'รายการแข่งขัน': '__comp', 'รายการ': '__comp', 'ชั้น/ห้อง': '__room', 'ห้อง': '__room',
@@ -80,7 +100,7 @@ export function textsFor(job, row, sampleName) {
     name: row ? row.__name : (sampleName || '[ชื่อ-สกุล]'),
     line: fillLine(job.line, row),
     event: job.event || '',
-    date: job.hasDate && job.date ? 'ให้ไว้ ณ วันที่ ' + formatThaiDate(job.date, job.numFmt !== 'arabic') : '',
+    date: dateText(job),
     signerName: job.signerName ? `(${job.signerName})` : '',
     signerTitle: job.signerTitle || ''
   };
