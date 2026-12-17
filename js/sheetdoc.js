@@ -240,6 +240,9 @@ async function fromPdf(file) {
       (clean(s).match(NAME_RE) || []).forEach(n => out.push({ name: clean(n), room: '' }));
     });
   }
+  const okNames = out.filter(p => !/[\u0000-\u001f\ufffd]/.test(p.name));
+  if (out.length && okNames.length < out.length * 0.8) throw new Error('PDF นี้อ่านตัวอักษรไทยไม่ถูกต้อง (ฟอนต์ในไฟล์ไม่รองรับการคัดลอกข้อความ) ลองใช้ไฟล์ Word/Excel ต้นฉบับ หรือคัดลอกรายชื่อมาวางในช่องตรวจรายชื่อ');
+  out.splice(0, out.length, ...okNames);
   if (!out.length) throw new Error('อ่านรายชื่อจาก PDF นี้ไม่ได้ (อาจเป็นภาพสแกน) ลองใช้ไฟล์ Excel หรือ Word แทน หรือพิมพ์/วางรายชื่อเอง');
   return out;
 }

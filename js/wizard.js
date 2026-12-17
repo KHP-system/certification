@@ -4,6 +4,7 @@ import { DEFAULT_SCHOOL, DEFAULT_SIGNER, SAMPLE_SHEET_URL } from './config.js';
 import * as R from './render.js';
 import * as I from './importer.js';
 import * as X from './exporter.js';
+import * as EI from './evalimport.js';
 import { $, esc, ICON, toast, confirmBox, imageFileToDataUrl, progressHTML } from './ui.js';
 
 export const TYPES = ['ได้รับรางวัล', 'เข้าร่วมกิจกรรม', 'ครูผู้ฝึกสอน', 'กรรมการ', 'อื่นๆ'];
@@ -364,6 +365,11 @@ function evalSection() {
         <button class="chip" data-act="eval-set" data-v="std">ใช้ชุดมาตรฐาน</button>
         ${C.defaults?.lastEvalQs?.length ? '<button class="chip" data-act="eval-set" data-v="last">ใช้ชุดจากงานก่อน</button>' : ''}
         <button class="chip" data-act="eval-set" data-v="blank">เริ่มจากว่าง</button></div></div>
+      <div class="item" style="background:#fff;border-style:dashed;gap:10px">
+        <div style="flex:1 1 260px"><b>มีแบบประเมินอยู่แล้ว?</b><p class="hint" style="margin:2px 0 0">อัปไฟล์ Word, Excel, PDF ระบบดึงข้อคำถามมาให้ ไม่ต้องพิมพ์ทีละข้อ</p></div>
+        <button class="btn" data-act="q-file">${ICON.upload.replace('34', '20').replace('34', '20')}อัปไฟล์แบบประเมิน</button>
+        <button class="btn" data-act="q-paste">วางข้อความ</button>
+        <input id="qFile" type="file" accept=".docx,.xlsx,.xls,.csv,.pdf,.txt" class="hidden"></div>
       ${qs.map(qRow).join('')}
       <div><button class="btn" data-act="q-add">${ICON.plus}เพิ่มคำถาม</button></div>
       <div style="max-width:320px"><label class="lbl" for="f-eclose">ปิดรับแบบประเมินวันที่ (ไม่บังคับ)</label>
@@ -507,6 +513,12 @@ const ACT = {
   },
   'eval-max': b => { W.evalMax = +b.dataset.v; draw(); },
   'q-type': b => { W.evalQs[+b.dataset.i].type = b.dataset.v; draw(); },
+  'q-file': () => $('#qFile').click(),
+  async 'q-paste'() {
+    const text = await EI.pasteDialog();
+    if (text == null) return;
+    try { await applyImport(EI.questionsFromText(text)); } catch (e) { toast(e.message, 6000); }
+  },
   'q-add': () => { W.evalQs = [...(W.evalQs || []), { text: '', type: 'rate', req: true }]; draw(); $(`[data-q="${W.evalQs.length - 1}"][data-qk="text"]`)?.focus(); },
   'q-del': b => { W.evalQs.splice(+b.dataset.i, 1); draw(); }
 };
@@ -564,6 +576,10 @@ function bind() {
       save(); draw();
     }
     if (el.id === 'listFile' && el.files[0]) await loadListFile(el.files[0]);
+    if (el.id === 'qFile' && el.files[0]) {
+      try { await applyImport(await EI.questionsFromFile(el.files[0])); } catch (e) { toast(e.message, 7000); }
+      el.value = '';
+    }
   };
   // ค่าของ select ที่ใส่ด้วย HTML
   for (const f of I.MAP_FIELDS) { const s = $('#m-' + f.key); if (s) s.value = W.mapping[f.key] || ''; }
@@ -573,6 +589,16 @@ function bind() {
     drop.ondragleave = () => drop.classList.remove('over');
     drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) loadListFile(e.dataTransfer.files[0]); };
   }
+}
+
+async function applyImport(r) {
+  const has = (W.evalQs || []).some(q => q.text.trim());
+  const how = await EI.reviewImport(r, has);
+  if (!how) return;
+  W.evalQs = how === 'append' ? [...(W.evalQs || []).filter(q => q.text.trim()), ...r.qs] : r.qs;
+  if (r.max) W.evalMax = r.max;
+  save(); draw();
+  toast(`นำเข้าแล้ว ${r.qs.length} ข้อ`);
 }
 
 async function loadListFile(file) {
