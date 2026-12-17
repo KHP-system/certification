@@ -1,5 +1,5 @@
 // หน้าสร้างเกียรติบัตร: พาทำทีละขั้น 8 ขั้น
-import { db } from './db.js';
+import { db, STANDARD_EVAL, scaleOf } from './db.js';
 import { DEFAULT_SCHOOL, DEFAULT_SIGNER, SAMPLE_SHEET_URL } from './config.js';
 import * as R from './render.js';
 import * as I from './importer.js';
@@ -32,7 +32,9 @@ export function freshWizard(d) {
     signature: d?.signature || '', logos: d?.logos || [],
     method: '', fileName: '', sheets: null, sheetIdx: 0, sheetUrl: '', headers: [], raw: [],
     mapping: {}, edits: {}, removed: [],
-    split: '', group: 'all', fmt: 'pdf', dpi: 200, publish: true, pvIndex: 0, longPreview: false
+    split: '', group: 'all', fmt: 'pdf', dpi: 200, publish: true, pvIndex: 0, longPreview: false,
+    evalOn: false, evalQs: STANDARD_EVAL.map(q => ({ ...q })), evalClose: '', evalMax: 5,
+    ownerUid: '', ownerName: ''
   };
 }
 const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(W)); } catch (e) { /* เต็ม: ข้าม */ } };
@@ -47,7 +49,7 @@ export function loadJobIntoWizard(job, step, asCopy) {
   for (const k of Object.keys(base)) if (k in job) W[k] = job[k];
   W.jobId = asCopy ? null : job.id;
   W.done = false; askResume = false;
-  if (asCopy) { W.event = (job.event || '') + ' (สำเนา)'; W.publish = false; }
+  if (asCopy) { W.event = (job.event || '') + ' (สำเนา)'; W.publish = false; W.ownerUid = ''; W.ownerName = ''; }
   W.step = step; W.maxStep = asCopy ? 1 : 8; W.fromDefaults = false; W.sheets = null; W.pvIndex = 0; W.longPreview = false;
   if (!W.split) W.split = 'all';
   rowsCache = null;
@@ -85,7 +87,10 @@ function canNext(step) {
       if (!s.total) return [false, 'ไม่มีรายชื่อ'];
       return s.bad ? [false, `ยังมี ${s.bad} แถวที่ข้อมูลไม่ครบ แก้หรือลบแถวนั้นก่อน`] : [true];
     }
-    case 8: return W.split ? [true] : [false, 'เลือกรูปแบบไฟล์ก่อน'];
+    case 8:
+      if (!W.split) return [false, 'เลือกรูปแบบไฟล์ก่อน'];
+      if (W.evalOn && !(W.evalQs || []).some(q => q.text.trim())) return [false, 'ใส่คำถามแบบประเมินอย่างน้อย 1 ข้อ'];
+      return [true];
     default: return [true];
   }
 }
@@ -325,9 +330,47 @@ function s8() {
     <option value="200" ${W.dpi != 300 ? 'selected' : ''}>มาตรฐาน 200 dpi (ไฟล์เล็ก พิมพ์ได้สวย)</option>
     <option value="300" ${W.dpi == 300 ? 'selected' : ''}>คมชัดสูง 300 dpi (ไฟล์ใหญ่ ใช้เวลานานขึ้น)</option></select></div>
   <div style="font-size:14px;color:#3D4654;background:#F3F5F8;padding:10px 12px;border-radius:8px;word-break:break-all">ชื่อไฟล์: ${esc(sample)}${many ? ' <span class="hint">(หลายไฟล์ รวมมาใน ZIP)</span>' : ''}</div>
+  ${evalSection()}
   <label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" data-bind="publish" ${W.publish ? 'checked' : ''} style="width:20px;height:20px;margin-top:3px;accent-color:#2F7D4F">
     <span>เปิดให้นักเรียนค้นชื่อแล้วดาวน์โหลดเองได้<br><span class="hint" style="margin:0">ระบบจะบันทึกงานนี้ให้อัตโนมัติตอนดาวน์โหลด</span></span></label>
   <div id="exp" class="hidden stack" style="gap:6px"><div class="progress"><div id="expBar"></div></div><span id="expTxt" class="hint" style="margin:0"></span></div>` : ''}
+  </div>`;
+}
+
+function evalSection() {
+  const pick = (on, v, title, text) => `<button class="pick" data-act="eval-on" data-v="${v}" aria-pressed="${on}" style="${on ? 'border-color:#1E3A8A;background:#E8EDFA' : ''}">
+    <span style="font-size:18px;font-weight:700">${title}</span><span class="hint" style="margin:0">${text}</span></button>`;
+  const qs = W.evalQs || [];
+  const qRow = (q, i) => `<div class="item" style="gap:10px;padding:10px 12px;background:#fff">
+    <span class="pill" style="font-weight:700;min-width:32px;justify-content:center">${i + 1}</span>
+    <input class="inp" data-q="${i}" data-qk="text" value="${esc(q.text)}" placeholder="พิมพ์คำถาม" aria-label="คำถามข้อ ${i + 1}" style="flex:1 1 320px;min-width:0">
+    <div class="chips" role="group" aria-label="รูปแบบคำตอบข้อ ${i + 1}" style="gap:6px">
+      <button class="chip ${q.type !== 'text' ? 'on' : ''}" data-act="q-type" data-i="${i}" data-v="rate" style="min-height:40px">ให้คะแนน</button>
+      <button class="chip ${q.type === 'text' ? 'on' : ''}" data-act="q-type" data-i="${i}" data-v="text" style="min-height:40px">พิมพ์ข้อความ</button></div>
+    <label style="display:flex;align-items:center;gap:6px;min-height:44px"><input type="checkbox" data-q="${i}" data-qk="req" ${q.req ? 'checked' : ''} style="width:18px;height:18px;accent-color:#1E3A8A">ต้องตอบ</label>
+    <button class="btn btn-d" data-act="q-del" data-i="${i}" aria-label="ลบข้อ ${i + 1}">${ICON.trash}</button>
+    ${q.type === 'text' ? '<div class="lk-prev" aria-hidden="true"><span class="lk-text">นักเรียนพิมพ์คำตอบ</span></div>'
+      : `<div class="lk-prev" aria-hidden="true">${scaleOf(W.evalMax || 5).map(s => `<span><b>${s.v}</b>${s.label ? `<small>${s.label}</small>` : ''}</span>`).join('')}</div>`}</div>`;
+  return `<div class="stack" style="gap:12px;padding:18px;border:2px solid #DCE4F7;border-radius:12px">
+    <div><span class="lbl" style="margin:0">นักเรียนรับเกียรติบัตรอย่างไร</span><p class="hint" style="margin:2px 0 0">ใช้กับหน้าค้นหาของนักเรียน</p></div>
+    <div style="display:flex;flex-wrap:wrap;gap:12px">
+      ${pick(!W.evalOn, 0, 'รับได้เลย', 'ค้นชื่อแล้วดาวน์โหลดได้ทันที')}
+      ${pick(W.evalOn, 1, 'ต้องทำแบบประเมินก่อน', 'ทำแบบประเมินเสร็จจึงดาวน์โหลดได้ · ทำครั้งเดียวต่อคน')}</div>
+    ${W.evalOn ? `<div class="stack" style="gap:10px;padding:14px;background:#F7F9FC;border-radius:10px">
+      <div><span class="lbl">ระดับการประเมิน (คะแนนสูงสุด)</span><div class="chips">
+        ${[2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button class="chip ${(W.evalMax || 5) === n ? 'on' : ''}" data-act="eval-max" data-v="${n}" aria-pressed="${(W.evalMax || 5) === n}" style="min-width:64px">${n} ระดับ</button>`).join('')}</div>
+        <p class="hint">ทุกข้อจะมีช่องให้นักเรียนจิ้มเลือก ${W.evalMax || 5} ช่อง ตามตัวอย่างใต้คำถามแต่ละข้อ</p></div>
+      <div><span class="lbl">ชุดคำถาม</span><div class="chips">
+        <button class="chip" data-act="eval-set" data-v="std">ใช้ชุดมาตรฐาน</button>
+        ${C.defaults?.lastEvalQs?.length ? '<button class="chip" data-act="eval-set" data-v="last">ใช้ชุดจากงานก่อน</button>' : ''}
+        <button class="chip" data-act="eval-set" data-v="blank">เริ่มจากว่าง</button></div></div>
+      ${qs.map(qRow).join('')}
+      <div><button class="btn" data-act="q-add">${ICON.plus}เพิ่มคำถาม</button></div>
+      <div style="max-width:320px"><label class="lbl" for="f-eclose">ปิดรับแบบประเมินวันที่ (ไม่บังคับ)</label>
+        <input id="f-eclose" type="date" class="inp" data-bind="evalClose" value="${esc(W.evalClose || '')}">
+        <p class="hint">เลยวันนี้แล้ว นักเรียนดาวน์โหลดได้เลยโดยไม่ต้องประเมิน</p></div>
+      <p class="hint" style="margin:0">ดูผลได้ที่ "งานที่บันทึกไว้" › ผลแบบประเมิน · ต้องเปิดให้นักเรียนค้นหาด้วย นักเรียนจึงเข้ามาทำได้</p>
+    </div>` : ''}
   </div>`;
 }
 
@@ -454,7 +497,18 @@ const ACT = {
     catch (e) { toast('บันทึกไม่สำเร็จ: ' + e.message, 6000); }
     b.disabled = false;
   },
-  export: () => doExport()
+  export: () => doExport(),
+  'eval-on': b => { W.evalOn = b.dataset.v === '1'; if (W.evalOn && !(W.evalQs || []).length) W.evalQs = STANDARD_EVAL.map(q => ({ ...q })); draw(); },
+  'eval-set': b => {
+    const v = b.dataset.v;
+    if (v === 'last' && C.defaults?.lastEvalMax) W.evalMax = C.defaults.lastEvalMax;
+    W.evalQs = v === 'std' ? STANDARD_EVAL.map(q => ({ ...q })) : v === 'last' ? (C.defaults?.lastEvalQs || []).map(q => ({ ...q })) : [{ text: '', type: 'rate', req: true }];
+    draw();
+  },
+  'eval-max': b => { W.evalMax = +b.dataset.v; draw(); },
+  'q-type': b => { W.evalQs[+b.dataset.i].type = b.dataset.v; draw(); },
+  'q-add': () => { W.evalQs = [...(W.evalQs || []), { text: '', type: 'rate', req: true }]; draw(); $(`[data-q="${W.evalQs.length - 1}"][data-qk="text"]`)?.focus(); },
+  'q-del': b => { W.evalQs.splice(+b.dataset.i, 1); draw(); }
 };
 
 function useSheet(t, idx) {
@@ -487,11 +541,18 @@ function bind() {
       if (k === 'dpi' || k === 'numFmt') return schedulePreview();
       schedulePreview();
     } else if (el.dataset.logoName) { W.logos[+el.dataset.logoName].name = el.value; save(); }
+    else if (el.dataset.q !== undefined && el.dataset.qk === 'text') { W.evalQs[+el.dataset.q].text = el.value; save(); refreshNext(); }
   };
   v.onchange = async e => {
     const el = e.target;
     if (el.dataset.map) { W.mapping[el.dataset.map] = el.value; rowsCache = null; save(); draw(); return; }
     if (el.dataset.logoSize) { W.logos[+el.dataset.logoSize].size = el.value; save(); schedulePreview(); return; }
+    if (el.dataset.actMax !== undefined) { if (el.value) { W.evalMax = +el.value; save(); draw(); } return; }
+    if (el.dataset.q !== undefined && el.dataset.qk !== 'text') {
+      const q = W.evalQs[+el.dataset.q];
+      if (el.dataset.qk === 'type') q.type = el.value; else q.req = el.checked;
+      save(); return;
+    }
     if (el.dataset.edit) {
       const [i, k] = el.dataset.edit.split(':');
       W.edits[i] = { ...(W.edits[i] || {}), [k]: el.value.trim() };
@@ -540,14 +601,17 @@ async function persistJob() {
     ...jobFromW(), type: W.type, tplName: tpl?.name || '', count: rows.length,
     raw, headers, mapping: W.mapping, edits: W.edits, removed: W.removed,
     method: W.method, sheetUrl: W.sheetUrl, fileName: W.fileName, publish: !!W.publish,
-    split: W.split, group: W.group, fmt: W.fmt, dpi: W.dpi
+    split: W.split, group: W.group, fmt: W.fmt, dpi: W.dpi,
+    evalOn: !!W.evalOn, evalQs: W.evalOn ? (W.evalQs || []).filter(q => q.text.trim()) : (W.evalQs || []), evalClose: W.evalClose || '', evalMax: W.evalMax || 5
   };
+  if (W.ownerUid) { job.ownerUid = W.ownerUid; job.ownerName = W.ownerName || ''; }
   if (W.jobId) job.id = W.jobId;
   W.jobId = await db.saveJob(job);
-  const d = { school: W.school, signerName: W.signerName, signerTitle: W.signerTitle, signature: W.signature, logos: W.logos, lastTplId: W.tplId };
+  const d = { ...(C.defaults || {}), school: W.school, signerName: W.signerName, signerTitle: W.signerTitle, signature: W.signature, logos: W.logos, lastTplId: W.tplId };
+  if (W.evalOn) { d.lastEvalQs = job.evalQs; d.lastEvalMax = job.evalMax; }
   await db.saveDefaults(d);
   C.defaults = d;
-  if (tpl) { await db.patchTemplate(tpl.id, { lastUsed: Date.now() }); tpl.lastUsed = Date.now(); }
+  if (tpl) { await db.touchTemplate(tpl.id); tpl.lastUsed = Date.now(); }
   save();
 }
 
@@ -577,7 +641,7 @@ async function doExport() {
       <b style="font-size:18px">✓ สร้างเกียรติบัตรเสร็จแล้ว</b>
       <span>${esc(txt.textContent)}${saved ? ' · บันทึกงานไว้แล้ว' : ''}${W.publish ? ' · นักเรียนค้นหาได้แล้ว' : ''}</span>
       <div style="display:flex;flex-wrap:wrap;gap:8px">
-        <a href="index.html" class="btn btn-p">🏠 กลับหน้าหลัก</a>
+        <a href="#/" class="btn btn-p">🏠 กลับหน้ารวม</a>
         <button class="btn" data-act="restart-now">สร้างงานใหม่</button>
         <a href="#/jobs" class="btn">ดูงานที่บันทึกไว้</a>
         <button class="btn" data-act="export">ดาวน์โหลดอีกครั้ง</button>

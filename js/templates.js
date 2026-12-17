@@ -13,16 +13,16 @@ const DAY = 86400000;
 let tab = 'list';
 export async function viewTemplates(ctx) {
   // ลบถาวรอัตโนมัติเมื่ออยู่ในถังขยะเกิน 30 วัน
-  for (const t of ctx.templates.filter(t => t.deleted && Date.now() - t.deletedAt > TRASH_DAYS * DAY)) {
+  for (const t of ctx.templates.filter(t => t.deleted && db.canEditTemplate(t) && Date.now() - t.deletedAt > TRASH_DAYS * DAY)) {
     await db.deleteTemplate(t.id).catch(() => {});
   }
   await ctx.reloadTemplates();
   const active = ctx.templates.filter(t => !t.deleted);
-  const trash = ctx.templates.filter(t => t.deleted);
+  const trash = ctx.templates.filter(t => t.deleted && db.canEditTemplate(t));
   ctx.view.innerHTML = `
   <div class="card" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px">
     <div><h1 style="margin:0;font-size:26px">แม่แบบเกียรติบัตร</h1><p class="hint">เพิ่มแม่แบบใหม่ได้ใน 3 ขั้น: อัปโหลด → ตรวจตำแหน่ง → ตั้งชื่อ</p></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="pin">เปลี่ยน PIN</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
     <a href="#/templates/new" class="btn btn-p" style="min-height:52px;padding:0 24px">${ICON.plus}เพิ่มแม่แบบใหม่</a></div>
   </div>
   <section class="card stack" style="padding-top:8px">
@@ -33,9 +33,11 @@ export async function viewTemplates(ctx) {
     ${tab === 'list' ? (active.length ? `<div class="tgrid">${active.map(t => `
       <article class="tcard" style="cursor:default">
         <img src="${t.thumb}" alt="">
-        <div><b>${esc(t.name)}</b><div class="hint" style="margin:0">${t.orient === 'portrait' ? 'แนวตั้ง' : 'แนวนอน'} · ${t.lastUsed ? 'ใช้ล่าสุด ' + fmtDate(t.lastUsed) : 'ยังไม่เคยใช้'}</div></div>
-        <div style="display:flex;gap:8px"><a href="#/templates/edit/${t.id}" class="btn btn-s" style="flex:1">แก้ตำแหน่ง</a>
-        <button class="btn btn-s btn-d" data-act="trash" data-v="${t.id}">ย้ายไปถังขยะ</button></div>
+        <div><b>${esc(t.name)}</b><div class="hint" style="margin:0">${t.orient === 'portrait' ? 'แนวตั้ง' : 'แนวนอน'} · ${t.lastUsed ? 'ใช้ล่าสุด ' + fmtDate(t.lastUsed) : 'ยังไม่เคยใช้'}</div>
+          <div class="hint" style="margin:0">${t.ownerUid === db.me?.uid ? 'แม่แบบของฉัน' : 'โดย ' + esc(t.ownerName || 'ระบบเดิม')}</div></div>
+        ${db.canEditTemplate(t) ? `<div style="display:flex;gap:8px"><a href="#/templates/edit/${t.id}" class="btn btn-s" style="flex:1">แก้ตำแหน่ง</a>
+        <button class="btn btn-s btn-d" data-act="trash" data-v="${t.id}">ย้ายไปถังขยะ</button></div>`
+        : '<p class="hint" style="margin:0">ใช้ได้ แต่แก้ได้เฉพาะเจ้าของแม่แบบ</p>'}
       </article>`).join('')}</div>`
       : `<div class="drop" style="cursor:default"><b>ยังไม่มีแม่แบบ</b><a href="#/templates/new" class="btn btn-p">${ICON.plus}เพิ่มแม่แบบแรก</a></div>`)
     : `<p style="margin:0;color:#3D4654">แม่แบบในถังขยะกู้คืนได้ภายใน ${TRASH_DAYS} วัน หลังจากนั้นระบบจะลบถาวรให้อัตโนมัติ</p>
@@ -64,29 +66,6 @@ export async function viewTemplates(ctx) {
         await db.deleteTemplate(id); toast('ลบถาวรแล้ว'); return viewTemplates(ctx);
       }
     }
-    if (b.dataset.act === 'pin') changePinDialog();
-  };
-}
-
-function changePinDialog() {
-  const bg = document.createElement('div');
-  bg.className = 'modal-bg';
-  bg.innerHTML = `<form class="modal"><h2 style="margin:0;font-size:20px">เปลี่ยน PIN</h2>
-    <div><label class="lbl" for="np1">PIN ใหม่ (อย่างน้อย 6 ตัว)</label><input id="np1" class="inp" type="password" inputmode="numeric" autocomplete="new-password"></div>
-    <div><label class="lbl" for="np2">พิมพ์ PIN ใหม่อีกครั้ง</label><input id="np2" class="inp" type="password" inputmode="numeric" autocomplete="new-password"></div>
-    <div id="npErr"></div>
-    <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" data-x>ยกเลิก</button><button class="btn btn-p">บันทึก PIN ใหม่</button></div></form>`;
-  document.body.appendChild(bg);
-  bg.querySelector('#np1').focus();
-  bg.querySelector('[data-x]').onclick = () => bg.remove();
-  bg.querySelector('form').onsubmit = async e => {
-    e.preventDefault();
-    const a = bg.querySelector('#np1').value.trim(), b = bg.querySelector('#np2').value.trim();
-    const err = bg.querySelector('#npErr');
-    if (a.length < 6) return err.innerHTML = '<div class="err">PIN ต้องมีอย่างน้อย 6 ตัว</div>';
-    if (a !== b) return err.innerHTML = '<div class="err">PIN สองช่องไม่ตรงกัน</div>';
-    try { await db.changePin(a); bg.remove(); toast('เปลี่ยน PIN แล้ว เครื่องอื่นต้องใส่ PIN ใหม่'); }
-    catch (x) { err.innerHTML = `<div class="err">เปลี่ยนไม่สำเร็จ: ${esc(x.message)}</div>`; }
   };
 }
 
@@ -99,6 +78,7 @@ export async function viewTplEditor(ctx, id) {
   if (id) {
     const t = await db.getTemplate(id);
     if (!t) { toast('ไม่พบแม่แบบ'); return ctx.go('#/templates'); }
+    if (!db.canEditTemplate(t)) { toast('แก้ได้เฉพาะเจ้าของแม่แบบหรือผู้ดูแล'); return ctx.go('#/templates'); }
     T = { id, step: 2, maxStep: 3, bg: await db.getTemplateBg(id), bgChanged: false, orient: t.orient, layout: t.layout ?? 0,
       fields: t.fields, sel: 'name', name: t.name, long: false, info: '', createdAt: t.createdAt, lastUsed: t.lastUsed };
   } else {
